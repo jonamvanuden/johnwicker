@@ -179,15 +179,23 @@ ln -sf $SITE /etc/nginx/sites-enabled/$DOMAIN.conf
 nginx -t && systemctl reload nginx
 if [ ! -f $CERT/fullchain.pem ]; then
   d=""; for n in $names; do d="$d -d $n"; done
-  if certbot certonly --webroot -w /var/www/html --cert-name $DOMAIN $d --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring --deploy-hook "systemctl reload nginx" -q; then
+  echo "DNS seen from this server:"; for n in $DOMAIN www.$DOMAIN; do echo "   $n → $(getent ahosts $n | awk '{print $1}' | sort -u | tr '\n' ' ')"; done
+  echo "   this server: $(hostname -I 2>/dev/null)"
+  # ACME challenge reachable through nginx for this host name?
+  echo ok > /var/www/html/.well-known-probe 2>/dev/null || true
+  mkdir -p /var/www/html/.well-known/acme-challenge && echo probe > /var/www/html/.well-known/acme-challenge/probe
+  echo "   local challenge probe: $(curl -s -H "Host: $DOMAIN" http://127.0.0.1/.well-known/acme-challenge/probe)"
+  if certbot certonly --webroot -w /var/www/html --cert-name $DOMAIN $d --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring --deploy-hook "systemctl reload nginx" > /tmp/certbot.log 2>&1; then
     write_site; nginx -t && systemctl reload nginx; echo "✓ $DOMAIN has HTTPS"
   else
-    echo "⚠️  certbot failed for $DOMAIN (serving http for now)"
+    echo "⚠️  certbot failed for $DOMAIN (serving http for now):"; grep -vE "^\s*$|Saving debug log" /tmp/certbot.log | tail -12 | sed 's/^/   /'
   fi
+  rm -f /var/www/html/.well-known/acme-challenge/probe /var/www/html/.well-known-probe
 fi
 
 # ------------------------------------------------------------------ check
 for i in $(seq 1 30); do curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null && break; sleep 2; done
 echo "app  → $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/api/health")"
-echo "site → $(curl -s -o /dev/null -w '%{http_code}' -k --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/") (401 = login required, as intended)"
+if [ -f $CERT/fullchain.pem ]; then url="https://$DOMAIN/"; else url="http://$DOMAIN/"; fi
+echo "site $url → $(curl -s -o /dev/null -w '%{http_code}' -k --resolve "$DOMAIN:443:127.0.0.1" --resolve "$DOMAIN:80:127.0.0.1" "$url") (401 = login required, as intended)"
 systemctl is-active stopslop-studio-web stopslop-studio-worker
