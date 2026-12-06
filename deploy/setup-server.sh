@@ -148,7 +148,7 @@ write_site() {
 server {
     listen 80; listen [::]:80;
     server_name $names;
-    location /.well-known/acme-challenge/ { root /var/www/html; }
+    location /.well-known/acme-challenge/ { auth_basic off; root /var/www/html; }
     location / { return 301 https://$DOMAIN\$request_uri; }
 }
 server {
@@ -167,7 +167,7 @@ NGX
 server {
     listen 80; listen [::]:80;
     server_name $names;
-    location /.well-known/acme-challenge/ { root /var/www/html; }
+    location /.well-known/acme-challenge/ { auth_basic off; root /var/www/html; }
 $LOCATIONS
 }
 NGX
