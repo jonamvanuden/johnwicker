@@ -140,3 +140,26 @@ test("storyboard repair makes segments contiguous and drops data-less graphic ki
   assert.deepEqual(out.map((s) => [s.id, s.startSentence, s.endSentence]), [["seg_001", 0, 2], ["seg_002", 3, 5]]);
   assert.equal(out[1].visualKind, "generated_image");
 });
+
+test("agent schemas tolerate real-LLM output: nulls, odd ids, long text, bad items", async () => {
+  const { StoryboardChunkSchema, DirectionChunkSchema, ScriptAnalysisSchema } = await import("../src/lib/domain/agentSchemas");
+  const sb = StoryboardChunkSchema.parse({ segments: [
+    { id: "seg_1", startSentence: "S0", endSentence: 1, purpose: "x".repeat(900), visualKind: "photo", subject: null, composition: null, mood: null, reuseOf: null, pacing: null, importance: "0.7", depictsRealEvent: null, chapterTitle: null, text: null, statistic: { value: null }, chart: null, timeline: null, headline: null, comparison: null },
+    "garbage",
+  ] });
+  assert.equal(sb.segments.length, 1);
+  const s0 = sb.segments[0];
+  assert.equal(s0.subject, "");
+  assert.equal(s0.depictsRealEvent, false);
+  assert.equal(s0.visualKind, "generated_image");
+  assert.equal(s0.statistic, null);
+  assert.equal(s0.purpose.length, 300);
+  assert.equal(s0.importance, 0.7);
+  const d = DirectionChunkSchema.parse({ segments: [{ segmentId: "seg_001", beats: [{ anchorText: null, layout: null, image: "img_seg_001", camera: { type: "slow_zoom_in", parameters: null }, imageEffects: null, text: { content: "" }, graphic: null, transition: null }], sound: null, rationale: null }] });
+  assert.equal(d.segments[0].beats[0].layout, "fullscreen");
+  assert.equal(d.segments[0].beats[0].text, null);
+  assert.equal(d.segments[0].beats[0].transition.type, "hard_cut");
+  const a = ScriptAnalysisSchema.parse({ mainSubject: "x", narrativeStructure: null, openingHook: null, chapters: [{ title: null, startSentence: 0, summary: null }], keyArguments: null, emotionalProgression: null, importantNumbers: [{ sentence: 2, text: "20%", value: "20", unit: null, context: null }], quotations: null, visualizableConcepts: null, dramaticRevelations: null, requiredSources: null, visualMetaphors: null });
+  assert.equal(a.importantNumbers[0].value, 20);
+  assert.equal(a.chapters[0].title, "Chapter");
+});
