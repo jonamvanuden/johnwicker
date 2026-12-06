@@ -196,6 +196,10 @@ fi
 # ------------------------------------------------------------------ check
 for i in $(seq 1 30); do curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null && break; sleep 2; done
 echo "app  → $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/api/health")"
+sleep 2   # nginx reload is asynchronous
 if [ -f $CERT/fullchain.pem ]; then url="https://$DOMAIN/"; else url="http://$DOMAIN/"; fi
-echo "site $url → $(curl -s -o /dev/null -w '%{http_code}' -k --resolve "$DOMAIN:443:127.0.0.1" --resolve "$DOMAIN:80:127.0.0.1" "$url") (401 = login required, as intended)"
+code=$(curl -s -o /dev/null -w '%{http_code}' -k --resolve "$DOMAIN:443:127.0.0.1" --resolve "$DOMAIN:80:127.0.0.1" "$url")
+echo "site $url without login → $code"
+# The app has no login of its own: if nginx serves it without credentials, fail loudly.
+if [ "$code" != 401 ]; then echo "❌ $url is reachable without a login (HTTP $code)"; exit 1; fi
 systemctl is-active stopslop-studio-web stopslop-studio-worker
