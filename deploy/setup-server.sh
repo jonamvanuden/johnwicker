@@ -14,7 +14,7 @@ SVC_USER=studio
 DATA=/var/lib/stopslop-studio
 ETC=/etc/stopslop-studio
 ENV_FILE=$ETC/studio.env
-HTPASSWD=$ETC/htpasswd
+HTPASSWD=/etc/nginx/stopslop-studio.htpasswd   # nginx (www-data) must be able to read it
 SITE=/etc/nginx/sites-available/$DOMAIN.conf
 export DEBIAN_FRONTEND=noninteractive
 
@@ -67,6 +67,7 @@ ENV
 fi
 chown root:$SVC_USER $ENV_FILE && chmod 640 $ENV_FILE
 set -a; . $ENV_FILE; set +a
+rm -f $ETC/htpasswd   # old location
 printf '%s:%s\n' "$STUDIO_USER" "$(openssl passwd -apr1 "$STUDIO_PASSWORD")" > $HTPASSWD
 chown root:www-data $HTPASSWD && chmod 640 $HTPASSWD
 
