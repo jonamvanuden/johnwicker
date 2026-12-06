@@ -1,0 +1,18 @@
+[Unit]
+Description=StopSlop Studio production worker
+After=network.target
+
+[Service]
+Type=simple
+User=stopslop
+WorkingDirectory=/opt/stopslop
+EnvironmentFile=/opt/stopslop/.env
+ExecStart=/usr/bin/npm run worker
+# The worker hands running jobs back to the queue on SIGTERM; they resume from checkpoints.
+KillSignal=SIGTERM
+TimeoutStopSec=40
+Restart=always
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

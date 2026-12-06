@@ -1,0 +1,15 @@
+[Unit]
+Description=StopSlop Studio web server
+After=network.target
+
+[Service]
+Type=simple
+User=stopslop
+WorkingDirectory=/opt/stopslop
+EnvironmentFile=/opt/stopslop/.env
+ExecStart=/usr/bin/npm start
+Restart=on-failure
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,22 @@
+services:
+  web:
+    build: .
+    command: npm start
+    ports: ["3000:3000"]
+    env_file: .env
+    environment:
+      STOPSLOP_DATA_DIR: /data
+    volumes: [data:/data]
+    restart: unless-stopped
+  worker:
+    build: .
+    command: npm run worker
+    env_file: .env
+    environment:
+      STOPSLOP_DATA_DIR: /data
+    volumes: [data:/data]
+    # Rendering is CPU-bound; give the worker the cores.
+    stop_grace_period: 40s
+    restart: unless-stopped
+volumes:
+  data: {}
