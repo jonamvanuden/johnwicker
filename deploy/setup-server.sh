@@ -76,6 +76,7 @@ as_studio() { runuser -u $SVC_USER -- env HOME=$DATA PATH="$PATH" bash -c "cd '$
 echo "npm install"
 as_studio "npm install --no-audit --no-fund --loglevel=error"
 echo "next build"
+systemctl stop stopslop-studio-web 2>/dev/null || true
 as_studio "npm run build 2>&1 | tail -25"
 as_studio "test -f .next/BUILD_ID" || { echo "build failed"; exit 1; }
 echo "remotion browser"
@@ -202,4 +203,17 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -k --resolve "$DOMAIN:443:127.0.0.
 echo "site $url without login → $code"
 # The app has no login of its own: if nginx serves it without credentials, fail loudly.
 if [ "$code" != 401 ]; then echo "❌ $url is reachable without a login (HTTP $code)"; exit 1; fi
+# Signed-in smoke test of the pages and main API routes (credentials stay on the server).
+fail=0
+for path in / /projects/new /styles /api/projects /api/styles /api/providers /api/effects; do
+  c=$(curl -s -o /tmp/studio-check.out -w '%{http_code}' -k -u "$STUDIO_USER:$STUDIO_PASSWORD" --resolve "$DOMAIN:443:127.0.0.1" --resolve "$DOMAIN:80:127.0.0.1" "${url%/}$path")
+  echo "   $path → $c"
+  if [ "$c" -ge 500 ]; then fail=1; head -c 400 /tmp/studio-check.out | sed 's/^/      /'; echo; fi
+done
+rm -f /tmp/studio-check.out
+if [ $fail = 1 ]; then
+  echo "app log (last 40 lines):"
+  journalctl -u stopslop-studio-web -n 40 --no-pager -o cat | grep -viE "password|secret|key=" | sed 's/^/   /'
+  exit 1
+fi
 systemctl is-active stopslop-studio-web stopslop-studio-worker
