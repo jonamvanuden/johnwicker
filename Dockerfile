@@ -16,7 +16,7 @@ FROM deps AS build
 COPY . .
 RUN npm run build
 # Download Remotion's headless browser at build time instead of on first render.
-RUN npx remotion browser ensure
+RUN npm run browser:ensure
 
 FROM base AS runtime
 ENV NODE_ENV=production STOPSLOP_DATA_DIR=/data

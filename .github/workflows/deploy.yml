@@ -1,0 +1,65 @@
+name: Build, test and deploy diskreta18.com
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg >/dev/null
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      DEPLOY_HOST: 159.195.143.94   # HW (hostworld.de), same box as stopslop.so
+      DEPLOY_USER: root
+      DEPLOY_DIR: /srv/johnwicker
+    steps:
+      - name: Skip when the deploy key is not set
+        id: check
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+        run: |
+          if [ -z "$SSH_KEY" ]; then echo "::notice::secret SSH_KEY not set in this repo, so nothing is deployed"; echo "skip=1" >> "$GITHUB_OUTPUT"; fi
+
+      - name: SSH key
+        if: steps.check.outputs.skip != '1'
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Pull on HW, build, restart services, refresh nginx
+        if: steps.check.outputs.skip != '1'
+        run: |
+          ssh -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=30 -i ~/.ssh/id_deploy "$DEPLOY_USER@$DEPLOY_HOST" "
+            set -e
+            DIR=$DEPLOY_DIR
+            command -v git >/dev/null || { apt-get update -q >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -q git >/dev/null; }
+            git config --global --add safe.directory \$DIR 2>/dev/null || true
+            if [ ! -d \$DIR/.git ]; then git clone -q https://github.com/${{ github.repository }}.git \$DIR; fi
+            git -C \$DIR fetch -q origin main && git -C \$DIR reset -q --hard origin/main
+            DEPLOY_DIR=\$DIR bash \$DIR/deploy/setup-server.sh
+          "
