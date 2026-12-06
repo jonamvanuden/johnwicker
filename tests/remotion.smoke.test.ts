@@ -9,6 +9,8 @@ register("./stubs/loader.mjs", import.meta.url);
 const React = (await import("react")).default;
 const { renderToStaticMarkup } = await import("react-dom/server");
 const stub = await import("./stubs/remotion");
+// children are passed positionally to createElement
+const FrameRoot = stub.FrameRoot as unknown as React.FC<{ frame: number; config: { width: number; height: number; fps: number; durationInFrames: number } }>;
 const { VideoComposition } = await import("../src/remotion/VideoComposition");
 const { createProject } = await import("../src/lib/repo/projects");
 const { enqueueGenerationJob } = await import("../src/lib/jobs/queue");
@@ -28,7 +30,7 @@ test("every scene of a generated manifest server-renders at several frames", asy
     const config = { width: manifest.width, height: manifest.height, fps: manifest.fps, durationInFrames: manifest.durationFrames };
     for (const s of manifest.scenes) {
       for (const f of [s.startFrame, s.startFrame + 3, s.startFrame + Math.floor(s.durationFrames / 2), s.startFrame + s.durationFrames - 1]) {
-        const html = renderToStaticMarkup(React.createElement(stub.FrameRoot, { frame: f, config }, React.createElement(VideoComposition, { manifest, assetUrls })));
+        const html = renderToStaticMarkup(React.createElement(FrameRoot, { frame: f, config }, React.createElement(VideoComposition, { manifest, assetUrls })));
         assert.ok(html.length > 50, `${styleId} ${s.id}@${f}`);
         assert.ok(!html.includes("NaN"), `NaN in ${styleId} ${s.id}@${f}`);
       }
@@ -51,7 +53,7 @@ test("every registered typography, graphic, camera and transition renders", () =
     progress_indicator: { value: 40 }, animated_arrow: { fromX: 0.1, fromY: 0.1, toX: 0.9, toY: 0.9 }, circle_highlight: { x: 0.5, y: 0.5 }, underline_reveal: { x: 0.1, y: 0.8, width: 0.5 },
     document_highlight: { lines: ["one", "two"], highlightLine: 1 }, headline_reveal: { headline: "Markets crash" }, comparison_reveal: { leftLabel: "a", leftValue: "1", rightLabel: "b", rightValue: "2" },
   };
-  const render = (m: unknown, frame: number) => renderToStaticMarkup(React.createElement(stub.FrameRoot, { frame, config: { width: 1920, height: 1080, fps: 30, durationInFrames: 90 } }, React.createElement(VideoComposition, { manifest: m as never, assetUrls: { a1: "x" } })));
+  const render = (m: unknown, frame: number) => renderToStaticMarkup(React.createElement(FrameRoot, { frame, config: { width: 1920, height: 1080, fps: 30, durationInFrames: 90 } }, React.createElement(VideoComposition, { manifest: m as never, assetUrls: { a1: "x" } })));
   for (const e of EFFECTS) {
     let m: unknown;
     if (e.category === "typography") m = base([{ id: "t", type: "text", content: "The market fell 40% overnight", startFrame: 0, durationFrames: 90, position: "lower_third", animation: e.id, animationParams: {}, styleToken: "headline", emphasize: ["40%"], slot: "main" }]);
