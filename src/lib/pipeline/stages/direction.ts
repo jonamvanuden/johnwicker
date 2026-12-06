@@ -6,7 +6,7 @@ import { stableHash } from "../../ids";
 import { getCheckpoint, listWordTimestamps } from "../../repo/timeline";
 import { listScenes, updateScene, type SceneRecord } from "../../repo/scenes";
 import { segmentTimings } from "../../timeline/compile";
-import type { StageContext } from "../context";
+import { runPool, type StageContext } from "../context";
 import type { DirectionContext, DirectionSegmentInput, RedirectContext } from "../agents/contexts";
 import { heuristicDirection } from "../agents/heuristics";
 import { directionSystem, directionUser, redirectUser } from "../agents/prompts";
@@ -78,22 +78,27 @@ export async function runDirection(ctx: StageContext, analysis: ScriptAnalysis, 
     const t = timings[scene.segment.id];
     const h = directionHash(ctx, scene.segment, t.endMs - t.startMs, available);
     hashes[scene.segment.id] = h;
-    const reusable = scene.direction && (scene.locked || previous?.hashes[scene.segment.id] === h);
+    // Without a previous checkpoint this stage was interrupted mid-run (restart, pause): keep what it
+    // already directed. Storyboard changes clear a scene's direction, so stale ones aren't reused.
+    const reusable = scene.direction && (scene.locked || previous?.hashes[scene.segment.id] === h || (!previous && scene.status === "directed"));
     if (!reusable) todo.push(scene);
   }
   ctx.emit("stage.progress", `Directing ${todo.length} of ${scenes.length} scenes`, { done: scenes.length - todo.length, total: scenes.length });
 
-  const CHUNK = 12;
+  // Smaller calls in parallel: one long call of 12+ scenes takes minutes and risks the timeout.
+  const CHUNK = Number(process.env.DIRECTION_CHUNK ?? 8);
+  const PARALLEL = Number(process.env.DIRECTION_CONCURRENCY ?? 4);
   let done = scenes.length - todo.length;
-  for (let c = 0; c < todo.length; c += CHUNK) {
+  const chunks: SceneRecord[][] = [];
+  for (let c = 0; c < todo.length; c += CHUNK) chunks.push(todo.slice(c, c + CHUNK));
+  await runPool(chunks, PARALLEL, async (chunk) => {
     ctx.checkpoint();
-    const chunk = todo.slice(c, c + CHUNK);
     const inputs: DirectionSegmentInput[] = chunk.map((s) => ({ segment: s.segment, text: segmentText(ctx, s.segment), durationMs: timings[s.segment.id].endMs - timings[s.segment.id].startMs, position: timings[s.segment.id].startMs / Math.max(1, durationMs) }));
     const prevScene = scenes[scenes.indexOf(chunk[0]) - 1];
     const dctx = baseContext(ctx, available, inputs, prevScene?.direction?.beats.at(-1)?.camera?.type);
     const system = directionSystem(ctx.style);
     const user = directionUser(dctx, analysis);
-    ctx.emit("progress.direction", `Directing scene ${scenes.indexOf(chunk[0]) + 1}–${scenes.indexOf(chunk[chunk.length - 1]) + 1}`, { done, total: scenes.length });
+    ctx.emit("progress.direction", `Directing scenes ${scenes.indexOf(chunk[0]) + 1}–${scenes.indexOf(chunk[chunk.length - 1]) + 1} (${chunks.length} calls, ${Math.min(PARALLEL, chunks.length)} in parallel)`, { done, total: scenes.length });
     let directed: DirectedSegment[];
     try {
       const { data } = await billed(
@@ -121,7 +126,8 @@ export async function runDirection(ctx: StageContext, analysis: ScriptAnalysis, 
       updateScene(s.id, { direction: sanitizeDirection(d, s.segment, availableSet, t.endMs - t.startMs, ctx.style.limits.minSceneSeconds), status: "directed", error: null }, "directed");
       done++;
     }
-  }
+    ctx.emit("progress.direction", `Directed ${done} of ${scenes.length} scenes`, { done, total: scenes.length });
+  });
   return { hashes, timings };
 }
 

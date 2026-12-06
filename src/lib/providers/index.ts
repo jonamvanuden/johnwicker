@@ -28,7 +28,7 @@ export function getProviders(): Providers {
   const need = (kind: string) => {
     if (!c.deepinfra.apiKey) throw new Error(`${kind} provider "deepinfra" requires DEEPINFRA_API_KEY`);
   };
-  const llm: LLMProvider = c.providers.llm === "deepinfra" ? (need("LLM"), new DeepInfraLLM({ ...common, model: c.llm.model, inputPricePerMTok: c.llm.inputPricePerMTok, outputPricePerMTok: c.llm.outputPricePerMTok })) : new MockLLM();
+  const llm: LLMProvider = c.providers.llm === "deepinfra" ? (need("LLM"), new DeepInfraLLM({ ...common, timeoutMs: c.limits.llmTimeoutMs, model: c.llm.model, inputPricePerMTok: c.llm.inputPricePerMTok, outputPricePerMTok: c.llm.outputPricePerMTok })) : new MockLLM();
   const image: ImageProvider = c.providers.image === "deepinfra" ? (need("Image"), new DeepInfraImage(common)) : new MockImage();
   const speech: SpeechProvider = c.providers.speech === "deepinfra" ? (need("Speech"), new DeepInfraSpeech({ ...common, pricePerMChar: c.speech.pricePerMChar })) : new MockSpeech();
   const alignment: AlignmentProvider = c.providers.alignment === "deepinfra" ? (need("Alignment"), new DeepInfraAlignment({ ...common, pricePerMinute: c.alignment.pricePerMinute })) : new MockAlignment();

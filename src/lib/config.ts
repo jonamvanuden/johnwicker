@@ -64,6 +64,8 @@ export function getConfig() {
       maxUploadBytes: num("MAX_UPLOAD_BYTES", 25 * 1024 * 1024),
       renderConcurrency: num("RENDER_CONCURRENCY", 1),
       providerTimeoutMs: num("PROVIDER_TIMEOUT_MS", 120_000),
+      /** LLM calls generate long JSON and need more time than media calls. */
+      llmTimeoutMs: num("LLM_TIMEOUT_MS", 300_000),
       providerMaxRetries: num("PROVIDER_MAX_RETRIES", 4),
     },
     worker: {
